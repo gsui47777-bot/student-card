@@ -97,6 +97,8 @@ summary{cursor:pointer;font-weight:700;padding:8px 0}
 <div id="rows"></div><button id="addRow">＋ 新增一列</button>
 <label><input type="checkbox" data-k="barcode"> 顯示條碼</label>
 <label>條碼內容（英數字）<input type="text" data-k="sid"></label>
+<label>條碼上下位置<input type="range" data-k="barY" min="-900" max="30" step="2"></label>
+<label>條碼高度<input type="range" data-k="barH" min="36" max="140" step="2"></label>
 </details>
 <details><summary>字體與排版</summary>
 <label>標題字體<select data-k="headFont" class="font"></select></label>
@@ -169,7 +171,7 @@ const data = {
   headFont:'Noto Sans TC', bodyFont:'Noto Sans TC', schoolSize:1, schoolGap:0, nameSize:1, nameGap:0,
   textSize:1, letter:0, line:46, labelW:135, dx:0, dy:0, headH:170, headW:100, sideW:34, photoSize:1,
   headInk:'#ffffff', ink:'#1c2230', subInk:'#697083',
-  photoX:0, photoY:0, decos:[],
+  photoX:0, photoY:0, barY:0, barH:66, decos:[],
   style:'band', color:'#3457d5', paper:'#ffffff', barcode:true, bgAlpha:0.2
 };
 const DEFAULTS = JSON.parse(JSON.stringify(data));
@@ -358,7 +360,10 @@ function drawId(g) {
     bar = [x, H - 90, mw, 66];
   }
   drawDecos(g);
-  if (data.barcode) barcode(g, data.sid, ...bar);
+  if (data.barcode) {
+    const [bx, by, bw, bh0] = bar, bh = +data.barH; // 改高度時底邊不動
+    barcode(g, data.sid, bx, clamp(by + bh0 - bh + +data.barY, 0, H - bh), bw, bh);
+  }
 }
 
 /* ---------- 3D 卡片 ---------- */
