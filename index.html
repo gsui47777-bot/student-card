@@ -23,7 +23,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 .choice{width:220px;height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:16px}
 .shape{border:3px solid var(--accent);border-radius:10px;background:#3457d518}
 .shape.l{width:150px;height:95px}.shape.p{width:95px;height:150px}
-#editor{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100vh}
+#editor,#collage{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:100vh}
 #stageWrap{display:flex;flex-direction:column;min-width:0;min-height:0}
 #stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;perspective:1600px;touch-action:none;cursor:grab;user-select:none;overflow:hidden;background:radial-gradient(circle at 50% 40%,#fff,#d7dbe5)}
 #stage:active{cursor:grabbing}
@@ -42,6 +42,14 @@ input[type=text],select{display:block;width:100%;margin-top:4px;padding:7px 9px;
 input[type=file]{display:block;width:100%;margin-top:4px;font-size:13px}
 input[type=range]{width:100%}
 input[type=color]{width:56px;height:32px;vertical-align:middle;margin-left:8px}
+#boardStage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px;background:#d7dbe5;overflow:hidden}
+#board{max-width:100%;max-height:100%;touch-action:none;cursor:grab}
+dialog{border:0;border-radius:16px;padding:20px;max-width:320px;text-align:center}
+dialog::backdrop{background:#0008}
+dialog button{display:block;width:100%;margin:8px 0}
+#stickerList{display:flex;flex-wrap:wrap;gap:6px}
+#stickerList button{width:72px;height:56px;padding:4px;background:#e9ebf1}
+#stickerList canvas{width:100%;height:100%;object-fit:contain;display:block}
 .note{font-size:12px;color:var(--sub)}
 details{border-bottom:1px solid var(--line);padding:4px 0}
 summary{cursor:pointer;font-weight:700;padding:8px 0}
@@ -54,7 +62,7 @@ summary{cursor:pointer;font-weight:700;padding:8px 0}
 .shapes button{padding:4px;width:44px;height:44px}
 .shapes canvas{width:32px;height:32px;display:block}
 @media(max-width:800px){
-  #editor{grid-template-columns:1fr;height:auto}
+  #editor,#collage{grid-template-columns:1fr;height:auto}
   #stageWrap{height:62vh;position:sticky;top:0;z-index:2}
   aside{border-left:0}
 }
@@ -79,6 +87,7 @@ summary{cursor:pointer;font-weight:700;padding:8px 0}
       <button id="showArt">滿版圖面</button>
       <button id="tilt">立體角度</button>
       <button id="spin">自動旋轉</button>
+      <button id="finish" class="primary">卡片完成 →</button>
     </div>
   </div>
   <aside>
@@ -159,6 +168,44 @@ summary{cursor:pointer;font-weight:700;padding:8px 0}
   </aside>
 </main>
 
+<main id="collage" hidden>
+  <div id="stageWrap2" style="display:flex;flex-direction:column;min-width:0;min-height:0">
+    <div id="boardStage"><canvas id="board"></canvas></div>
+    <div class="bar"><button data-face="id">學生證面</button><button data-face="art">滿版圖面</button></div>
+  </div>
+  <aside>
+    <button id="toEditor">← 回去改卡片</button>
+    <p class="note">這裡只能貼貼紙，卡片內容已鎖定。點貼紙加入，在畫面上拖曳擺放。</p>
+    <h2>選取中的貼紙</h2>
+    <p class="note" id="noSel">點一下畫面上的貼紙即可調整</p>
+    <div id="selPanel" hidden>
+      <label id="selTextRow">文字<input type="text" id="selText" maxlength="30"></label>
+      <label id="selColorRow">顏色<input type="color" id="selColor"></label>
+      <label>大小<input type="range" id="selSize" min="50" max="700" step="2"></label>
+      <label>旋轉<input type="range" id="selRot" min="-180" max="180"></label>
+      <button id="selCopy">複製</button> <button id="selTop">移到最上層</button> <button id="selDel">刪除</button>
+    </div>
+    <h2>貼紙</h2>
+    <div id="stickerList"></div>
+    <label>上傳自己的貼紙（透明 PNG 最佳）<input type="file" accept="image/*" id="stickerFile"></label>
+    <button id="clearStickers">清除這一面的貼紙</button>
+    <h2>底板</h2>
+    <label>樣式<select id="boardStyle"><option value="grid">方格紙</option><option value="dots">點點</option><option value="check">棋盤格</option><option value="plain">純色</option><option value="none">透明</option></select></label>
+    <label>底板顏色<input type="color" id="boardColor"></label>
+    <h2>匯出 PNG</h2>
+    <button class="primary" id="saveBoard">下載整張拼貼</button>
+    <button class="primary" id="saveCard">只下載卡片（含貼紙）</button>
+  </aside>
+</main>
+
+<dialog id="done">
+  <b>卡片確認完成了嗎？</b>
+  <button class="primary" id="goCollage">進入拼貼空間</button>
+  <button data-direct="id">直接匯出學生證面</button>
+  <button data-direct="art">直接匯出滿版圖面</button>
+  <button id="closeDone">再改一下</button>
+</dialog>
+
 <script>
 (() => {
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -171,7 +218,7 @@ const data = {
   headFont:'Noto Sans TC', bodyFont:'Noto Sans TC', schoolSize:1, schoolGap:0, nameSize:1, nameGap:0,
   textSize:1, letter:0, line:46, labelW:135, dx:0, dy:0, headH:170, headW:100, sideW:34, photoSize:1,
   headInk:'#ffffff', ink:'#1c2230', subInk:'#697083',
-  photoX:0, photoY:0, barY:0, barH:66, decos:[],
+  photoX:0, photoY:0, barY:0, barH:66, stickers:{}, boardStyle:'grid', boardColor:'#fbeff4', decos:[],
   style:'band', color:'#3457d5', paper:'#ffffff', barcode:true, bgAlpha:0.2
 };
 const DEFAULTS = JSON.parse(JSON.stringify(data));
@@ -246,6 +293,14 @@ const PIX = {
   cat:['X.......X','XX.....XX','XXXXXXXXX','XX.XXX.XX','XXXXXXXXX','XXXX.XXXX','.XXXXXXX.'],
   flower:['..XX.XX..','.XXXXXXX.','.XXX.XXX.','..X...X..','.XXX.XXX.','.XXXXXXX.','..XX.XX..'],
   sparkle:['...X...','...X...','..XXX..','XXXXXXX','..XXX..','...X...','...X...'],
+  dog:['..XXXXXXX..', '.XXXXXXXXX.', 'XX.XXXXX.XX', 'XX.X.X.X.XX', 'XX.XXXXX.XX', 'XX.XX.XX.XX', '...X...X...', '....XXX....'],
+  rabbit:['..XX...XX..', '..XX...XX..', '..XX...XX..', '..XX...XX..', '.XXXXXXXXX.', 'XXXXXXXXXXX', 'XX.XXXXX.XX', 'XXXXX.XXXXX', '.XXXXXXXXX.', '..XXXXXXX..'],
+  mouse:['.XXX.....XXX.', 'XXXXX...XXXXX', 'XXXXX...XXXXX', '.XXXXXXXXXXX.', '..XXXXXXXXX..', '..XX.XXX.XX..', '..XXXXXXXXX..', '...XXX.XXX...', '....XXXXX....'],
+  lion:['..X.X.X.X..', '.XXXXXXXXX.', 'XXX.....XXX', 'XX.......XX', 'XX..X.X..XX', 'XX.......XX', 'XX...X...XX', 'XXX.....XXX', '.XXXXXXXXX.', '..X.X.X.X..'],
+  bird:['....XXX....', '...XXXXX...', '...XX.XXXX.', '...XXXXX...', 'X..XXXXX...', 'XXXXXXXXX..', '.XXXXXXXX..', '..XXXXXX...', '....X.X....', '...XX.XX...'],
+  bear:['XXX.....XXX', 'XXXXXXXXXXX', 'XXXXXXXXXXX', '.XX.XXX.XX.', 'XXXXXXXXXXX', 'XXXX...XXXX', 'XXXX.X.XXXX', '.XXXXXXXXX.', '..XXXXXXX..'],
+  fish:['.....XX....', '...XXXXX..X', '..XXXXXXXXX', 'XX.XXXXXXXX', 'XXXXXXXXXXX', '..XXXXXXXXX', '...XXXXX..X', '.....XX....'],
+  paw:['..XX...XX..', '..XX...XX..', 'XX.......XX', 'XX..XXX..XX', '...XXXXX...', '..XXXXXXX..', '..XXXXXXX..', '...XX.XX...'],
   note:['...XXXXX','...X...X','...X...X','...X...X','.XXX.XXX','XXXXXXXX','.XX..XX.']
 };
 const LINE = {
@@ -580,7 +635,7 @@ $('#resetPhoto').onclick = () => { data.photoX = data.photoY = 0; syncInputs(); 
 $('#clearDecos').onclick = () => { data.decos = []; save(); decoList(); render(); };
 $('#resetStyle').onclick = () => {
   if (!confirm('把字體、排版、版型和顏色回到預設？文字、圖片和零件會保留。')) return;
-  const keep = ['school','schoolEn','name','sid','rows','decos','barcode'];
+  const keep = ['school','schoolEn','name','sid','rows','decos','barcode','stickers','boardStyle','boardColor'];
   for (const k in DEFAULTS) if (!keep.includes(k)) data[k] = DEFAULTS[k];
   syncInputs(); save(); render();
 };
@@ -629,6 +684,227 @@ $$('[data-export]').forEach(b => b.onclick = () => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
+});
+
+/* ========== 拼貼空間 ========== */
+const RED = '#e0222a', M = 120;
+const PIXFONT = '"Cubic 11",ui-monospace,monospace';
+function label(g, str, x, y, size, maxW, color, font = FONT, weight = 900) {
+  g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `${weight} ${size}px ${font}`;
+  g.fillText(str, x, y, maxW);
+}
+const box = (g, x, y, w, h, r, fill, stroke, lw = 4) => {
+  g.beginPath(); g.roundRect(x, y, w, h, r);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
+};
+const shine = (g, c) => {
+  const gr = g.createLinearGradient(0, -80, 0, 80);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(.45, c); gr.addColorStop(.55, '#fff'); gr.addColorStop(1, c);
+  return gr;
+};
+const shape = (g, path, fill, stroke, lw = 6) => {
+  const p = new Path2D(path); g.lineJoin = 'round';
+  g.strokeStyle = '#fff'; g.lineWidth = lw + 8; g.stroke(p); // 白邊
+  g.fillStyle = fill; g.fill(p); g.strokeStyle = stroke; g.lineWidth = lw / 2; g.stroke(p);
+};
+/* 每款貼紙以 (0,0) 為中心，w×h 是原始尺寸 */
+const STICKERS = {
+  notice:{ w:240, h:130, color:RED, text:'請勿觸碰本人', draw(g, d) {
+    box(g,-120,-65,240,130,6,'#fff',d.color,8); g.fillStyle = d.color; g.fillRect(-116,-61,232,44);
+    label(g,'NOTICE',0,-38,34,200,'#fff'); label(g,d.text,0,24,30,212,'#111'); } },
+  warning:{ w:240, h:110, color:RED, text:'可愛過量注意', draw(g, d) {
+    box(g,-120,-55,240,110,4,'#fff',d.color,8); box(g,-110,-45,220,90,2,null,d.color,3);
+    label(g,'⚠ WARNING',0,-19,28,200,d.color); label(g,d.text,0,21,28,200,d.color); } },
+  stamp:{ w:220, h:90, color:RED, text:'CONFIDENTIAL', draw(g, d) {
+    box(g,-108,-43,216,86,12,null,d.color,6); box(g,-98,-33,196,66,6,null,d.color,2);
+    label(g,d.text,0,2,32,180,d.color); } },
+  fragile:{ w:250, h:80, color:RED, text:'FRAGILE 易碎', draw(g, d) {
+    box(g,-125,-40,250,80,8,d.color); box(g,-117,-32,234,64,4,null,'#fff',3);
+    label(g,d.text,0,2,32,215,'#fff'); } },
+  window:{ w:240, h:150, color:'#a9b8ff', text:'I ♡ YOU', draw(g, d) {
+    box(g,-118,-73,236,146,8,'#fff','#222',4); box(g,-114,-69,228,34,4,d.color);
+    ['×','□','－'].forEach((c,i) => { box(g,86-i*30,-64,24,24,3,'#fff','#222',2); label(g,c,98-i*30,-52,18,20,'#222'); });
+    label(g,d.text,0,-1,30,210,'#222',PIXFONT,400); box(g,-45,28,90,30,4,'#e8e8ee','#222',3); label(g,'OK',0,44,18,70,'#222',PIXFONT,400); } },
+  bubble:{ w:240, h:100, color:'#ff5fb0', text:'so cute!', draw(g, d) {
+    g.font = `900 54px ${PIXFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.strokeStyle = '#222'; g.lineWidth = 18; g.strokeText(d.text,0,0,215);
+    g.strokeStyle = '#fff'; g.lineWidth = 11; g.strokeText(d.text,0,0,215);
+    g.fillStyle = d.color; g.fillText(d.text,0,0,215); } },
+  chromeStar:{ w:180, h:180, color:'#8ea2d8', draw(g, d) {
+    shape(g,'M0 -80Q10 -12 80 0Q10 12 0 80Q-10 12 -80 0Q-10 -12 0 -80Z',shine(g,d.color),'#4a5578'); } },
+  heart:{ w:180, h:170, color:'#ff5fb0', draw(g, d) {
+    shape(g,'M0 70C-75 20 -85 -45 -45 -65C-20 -75 -4 -60 0 -40C4 -60 20 -75 45 -65C85 -45 75 20 0 70Z',shine(g,d.color),d.color);
+    box(g,-52,-48,28,14,7,'#fff'); } },
+  butterfly:{ w:200, h:160, color:'#b28cff', draw(g, d) {
+    shape(g,'M0 -5C-30 -80 -95 -75 -85 -30C-80 0 -40 5 -10 8C-60 10 -80 45 -50 65C-25 80 -5 45 0 20C5 45 25 80 50 65C80 45 60 10 10 8C40 5 80 0 85 -30C95 -75 30 -80 0 -5Z',shine(g,d.color),'#5b3ea8'); } },
+  smile:{ w:160, h:160, color:'#ffe14d', draw(g, d) {
+    shape(g,'M-70 0a70 70 0 1 0 140 0a70 70 0 1 0 -140 0Z',d.color,'#222',8);
+    g.fillStyle = '#222'; for (const x of [-24,24]) { g.beginPath(); g.ellipse(x,-18,8,17,0,0,7); g.fill(); }
+    g.strokeStyle = '#222'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(0,4,40,.35,Math.PI-.35); g.stroke(); } },
+  cd:{ w:180, h:180, color:'#9fe8ff', draw(g, d) {
+    const gr = g.createLinearGradient(-80,-80,80,80);
+    ['#fff',d.color,'#ffc6f1','#fff6a8',d.color,'#fff'].forEach((c,i) => gr.addColorStop(i/5,c));
+    g.beginPath(); g.arc(0,0,86,0,7); g.arc(0,0,16,0,7,true); g.fillStyle = gr; g.fill('evenodd');
+    g.strokeStyle = '#778'; g.lineWidth = 3; for (const r of [86,30,16]) { g.beginPath(); g.arc(0,0,r,0,7); g.stroke(); } } },
+  tape:{ w:240, h:60, color:'#f7b6cf', draw(g, d) {
+    g.globalAlpha = .72; g.fillStyle = d.color; g.beginPath(); g.moveTo(-120,-30);
+    g.lineTo(120,-30); for (let y = -20; y <= 30; y += 10) g.lineTo(y % 20 ? 120 : 110, y);
+    g.lineTo(-120,30); for (let y = 20; y >= -30; y -= 10) g.lineTo(y % 20 ? -120 : -110, y);
+    g.fill(); g.fillStyle = '#ffffff88'; for (let x = -95; x < 100; x += 30) g.fillRect(x,-30,10,60); } }
+};
+for (const [set, type] of [[PIX,'pix'], [LINE,'line']])
+  for (const n in set) STICKERS[`${type}:${n}`] = { w:110, h:110, color: type === 'pix' ? '#222222' : '#3457d5', draw:(g, d) => paintShape(g, { type, shape:n, color:d.color }, 100) };
+
+function stickerSize(d) {
+  if (d.kind === 'img') {
+    const i = decoImg(d.src), r = i.width ? i.height / i.width : 1;
+    return [200, 200 * r];
+  }
+  const t = STICKERS[d.kind]; return t ? [t.w, t.h] : [0, 0];
+}
+function paintSticker(g, d) {
+  const [w, h] = stickerSize(d); if (!w) return;
+  g.save(); g.scale(d.size / w, d.size / w);
+  if (d.kind === 'img') { const i = decoImg(d.src); if (i.complete && i.width) g.drawImage(i, -w / 2, -h / 2, w, h); }
+  else STICKERS[d.kind].draw(g, d);
+  g.restore();
+}
+
+const board = $('#board'), snaps = {};
+let face = 'id', sel = null, grab = null;
+const list = () => data.stickers[(H > W ? 'p-' : 'l-') + face] ||= [];
+const BW = () => W + M * 2, BH = () => H + M * 2;
+
+function paintBoard(g, showSel) {
+  const w = BW(), h = BH(), st = data.boardStyle;
+  g.clearRect(0, 0, w, h);
+  if (st !== 'none') {
+    g.fillStyle = data.boardColor; g.fillRect(0, 0, w, h);
+    g.fillStyle = g.strokeStyle = '#00000018'; g.lineWidth = 2;
+    for (let y = 0; y < h; y += 40) for (let x = 0; x < w; x += 40) {
+      if (st === 'grid') g.strokeRect(x, y, 40, 40);
+      if (st === 'dots') { g.beginPath(); g.arc(x + 20, y + 20, 6, 0, 7); g.fill(); }
+      if (st === 'check' && (x + y) % 80 === 0) g.fillRect(x, y, 40, 40);
+    }
+  }
+  g.save(); g.beginPath(); g.roundRect(M, M, W, H, 37); g.clip(); g.drawImage(snaps[face], M, M); g.restore();
+  for (const d of list()) {
+    g.save(); g.translate(d.x * w, d.y * h); g.rotate(d.rot * Math.PI / 180);
+    paintSticker(g, d);
+    if (showSel && d === sel) {
+      const [sw, sh] = stickerSize(d), k = d.size / sw;
+      g.setLineDash([10, 8]); g.lineWidth = 3; g.strokeStyle = '#3457d5';
+      g.strokeRect(-d.size / 2 - 6, -sh * k / 2 - 6, d.size + 12, sh * k + 12);
+    }
+    g.restore();
+  }
+}
+const redraw = () => paintBoard(board.getContext('2d'), true);
+function select(d) {
+  sel = d; $('#selPanel').hidden = !d; $('#noSel').hidden = !!d;
+  if (!d) return redraw();
+  const t = STICKERS[d.kind];
+  $('#selTextRow').hidden = !(t && 'text' in t); $('#selColorRow').hidden = !t;
+  $('#selText').value = d.text || ''; $('#selColor').value = d.color || '#000000';
+  $('#selSize').value = d.size; $('#selRot').value = d.rot;
+  redraw();
+}
+function addSticker(props) {
+  const n = list().length, d = { x:.5 + (n % 5 - 2) * .05, y:.5 + (n % 3 - 1) * .08, rot:0, size:220, ...props };
+  list().push(d); save(); select(d);
+}
+for (const [kind, t] of Object.entries(STICKERS)) {
+  const cv = make('canvas', { width:144, height:112 }), g = cv.getContext('2d');
+  g.translate(72, 56); const k = Math.min(132 / t.w, 100 / t.h); g.scale(k, k);
+  t.draw(g, { color:t.color, text:t.text });
+  $('#stickerList').append(make('button', { title:kind, onclick:() => addSticker({ kind, color:t.color, text:t.text, size: kind.includes(':') ? 130 : t.w }) }, cv));
+}
+$('#selText').oninput = e => { sel.text = e.target.value; save(); redraw(); };
+$('#selColor').oninput = e => { sel.color = e.target.value; save(); redraw(); };
+$('#selSize').oninput = e => { sel.size = +e.target.value; save(); redraw(); };
+$('#selRot').oninput = e => { sel.rot = +e.target.value; save(); redraw(); };
+const remove = d => list().splice(list().indexOf(d), 1);
+$('#selDel').onclick = () => { remove(sel); save(); select(null); };
+$('#selTop').onclick = () => { remove(sel); list().push(sel); save(); redraw(); };
+$('#selCopy').onclick = () => addSticker({ ...sel, x:Math.min(1, sel.x + .04), y:Math.min(1, sel.y + .04) });
+$('#clearStickers').onclick = () => { list().length = 0; save(); select(null); };
+$('#stickerFile').onchange = e => {
+  const file = e.target.files[0]; if (!file) return;
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 500 / Math.max(img.width, img.height));
+    const cv = make('canvas', { width:img.width * k, height:img.height * k });
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+    const src = cv.toDataURL('image/png'), i = decoImg(src);
+    i.addEventListener('load', () => addSticker({ kind:'img', src }), { once:true });
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); alert('這張圖片無法讀取。'); };
+  img.src = url; e.target.value = '';
+};
+
+const point = e => {
+  const r = board.getBoundingClientRect();
+  return [(e.clientX - r.left) / r.width * BW(), (e.clientY - r.top) / r.height * BH()];
+};
+board.onpointerdown = e => {
+  const [x, y] = point(e);
+  const hit = [...list()].reverse().find(d => {
+    const a = -d.rot * Math.PI / 180, dx = x - d.x * BW(), dy = y - d.y * BH();
+    const [w, h] = stickerSize(d);
+    return Math.abs(dx * Math.cos(a) - dy * Math.sin(a)) <= d.size / 2 && Math.abs(dx * Math.sin(a) + dy * Math.cos(a)) <= h * d.size / w / 2;
+  });
+  select(hit || null);
+  if (hit) { grab = [hit.x - x / BW(), hit.y - y / BH()]; board.setPointerCapture(e.pointerId); }
+};
+board.onpointermove = e => {
+  if (!grab || !sel) return;
+  const [x, y] = point(e), clamp = v => Math.max(0, Math.min(1, v));
+  sel.x = clamp(x / BW() + grab[0]); sel.y = clamp(y / BH() + grab[1]); redraw();
+};
+board.onpointerup = board.onpointercancel = () => { if (grab) { grab = null; save(); } };
+
+function snapshot() {
+  for (const [k, fn] of [['id', drawId], ['art', drawArt]]) {
+    const cv = make('canvas', { width:W, height:H }); fn(cv.getContext('2d')); snaps[k] = cv;
+  }
+}
+function openCollage() {
+  stopSpin(); $('#done').close(); snapshot();
+  $('#editor').hidden = true; $('#collage').hidden = false;
+  board.width = BW(); board.height = BH(); face = 'id';
+  $('#boardStyle').value = data.boardStyle; $('#boardColor').value = data.boardColor;
+  select(null); scrollTo(0, 0);
+  const words = list().map(d => d.text || '').join('') + 'NOTICE';
+  document.fonts.load('40px "Cubic 11"', words + 'IYOUsocute♡OK×□－').then(redraw).catch(() => {});
+}
+$('#finish').onclick = () => $('#done').showModal();
+$('#closeDone').onclick = () => $('#done').close();
+$('#goCollage').onclick = openCollage;
+$$('[data-direct]').forEach(b => b.onclick = () => { paint(); $(`[data-export="${b.dataset.direct}"]`).click(); $('#done').close(); });
+$('#toEditor').onclick = () => { $('#collage').hidden = true; $('#editor').hidden = false; fit(); render(); };
+$$('[data-face]').forEach(b => b.onclick = () => { face = b.dataset.face; select(null); });
+$('#boardStyle').onchange = e => { data.boardStyle = e.target.value; save(); redraw(); };
+$('#boardColor').oninput = e => { data.boardColor = e.target.value; save(); redraw(); };
+function download(cv, name) {
+  cv.toBlob(blob => {
+    const a = make('a', { href:URL.createObjectURL(blob), download:name });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+}
+function exportBoard(cardOnly) {
+  const full = make('canvas', { width:BW(), height:BH() });
+  paintBoard(full.getContext('2d'), false);
+  if (!cardOnly) return download(full, 'card-collage.png');
+  const out = make('canvas', { width:W, height:H }), g = out.getContext('2d');
+  g.beginPath(); g.roundRect(0, 0, W, H, 37); g.clip(); g.drawImage(full, -M, -M);
+  download(out, 'card-stickers.png');
+}
+$('#saveBoard').onclick = () => exportBoard(false);
+$('#saveCard').onclick = () => exportBoard(true);
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !$('#collage').hidden && e.target.tagName !== 'INPUT') $('#selDel').click();
 });
 
 $$('[data-o]').forEach(b => b.onclick = () => {
